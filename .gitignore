@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+.gradle-home/
+/local.properties
+/.idea/
+.DS_Store
+build/
+app/build/
+dist/
+docs/screenshots/
+debug.keystore
+build*.log
+.wrapper-gen/
+local.properties
