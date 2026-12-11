@@ -104,7 +104,7 @@ class PlayerController(context: Context) {
             retryJob?.cancel()
             extendWindowIfNeeded()
             sync()
-            val fullIndex = windowStart + (controller?.currentMediaItemIndex ?: -1)
+            val fullIndex = controller?.let { currentFullIndex(it) } ?: -1
             val nowSongId = _state.value.current?.id
             if (previousSongId != null && previousSongId != nowSongId &&
                 (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
@@ -146,6 +146,15 @@ class PlayerController(context: Context) {
                     try {
                         for (item in plan) {
                             if (_state.value.current?.id != song.id) return@launch
+                            if (item.id != song.id) {
+                                // 待播歌曲至少等当前歌曲播放 10 秒，避免连续切歌反复缓存
+                                while (_state.value.current?.id == song.id &&
+                                    _state.value.positionMs < 10_000L
+                                ) {
+                                    delay(500L)
+                                }
+                                if (_state.value.current?.id != song.id) return@launch
+                            }
                             prefetchOne(item)
                         }
                     } finally {
@@ -698,7 +707,7 @@ class PlayerController(context: Context) {
         val mediaController = controller ?: return
         val now = System.currentTimeMillis()
         if (!force && now - lastSnapshotAt < 5_000L) return
-        val fullIndex = windowStart + mediaController.currentMediaItemIndex
+        val fullIndex = currentFullIndex(mediaController)
         val song = queue.getOrNull(fullIndex) ?: return
         val position = mediaController.currentPosition.coerceAtLeast(0L)
         lastSnapshotAt = now
@@ -709,10 +718,22 @@ class PlayerController(context: Context) {
         }
     }
 
+    fun refreshState() {
+        controller?.let { sync() }
+    }
+
+    private fun currentFullIndex(mediaController: MediaController): Int {
+        val local = mediaController.currentMediaItemIndex
+        val byPosition = windowStart + local
+        val mediaId = mediaController.currentMediaItem?.mediaId?.toLongOrNull()
+        val byId = mediaId?.let { id -> queue.indexOfFirst { it.id == id } } ?: -1
+        return if (byId >= 0) byId else byPosition.coerceIn(0, queue.lastIndex.coerceAtLeast(0))
+    }
+
     private fun sync() {
         val mediaController = controller ?: return
         val localIndex = mediaController.currentMediaItemIndex
-        val fullIndex = (windowStart + localIndex).coerceIn(0, queue.lastIndex.coerceAtLeast(0))
+        val fullIndex = currentFullIndex(mediaController)
         val current = queue.getOrNull(fullIndex)
         val duration = mediaController.duration.takeIf { it > 0L } ?: current?.durationMs ?: 0L
         _state.update {
@@ -731,8 +752,7 @@ class PlayerController(context: Context) {
     }
 
     private fun syncPosition(mediaController: MediaController) {
-        val localIndex = mediaController.currentMediaItemIndex
-        val fullIndex = (windowStart + localIndex).coerceIn(0, queue.lastIndex.coerceAtLeast(0))
+        val fullIndex = currentFullIndex(mediaController)
         val duration = mediaController.duration.takeIf { it > 0L }
             ?: queue.getOrNull(fullIndex)?.durationMs
             ?: 0L

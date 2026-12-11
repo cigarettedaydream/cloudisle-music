@@ -87,6 +87,8 @@ fun MainScreen(vm: AppViewModel) {
     val queue by vm.queue.collectAsStateWithLifecycle()
     val queueImport by vm.queueImport.collectAsStateWithLifecycle()
     val autoPlayOnLaunch by vm.autoPlayOnLaunch.collectAsStateWithLifecycle()
+    val autoOpenPlayerOnLaunch by vm.autoOpenPlayerOnLaunch.collectAsStateWithLifecycle()
+    val pulseGain by vm.pulseGain.collectAsStateWithLifecycle()
     val cacheSizeBytes by vm.cacheSizeBytes.collectAsStateWithLifecycle()
     val cacheTasks by vm.cacheTasks.collectAsStateWithLifecycle()
     val cacheLimitGb by vm.cacheLimitGb.collectAsStateWithLifecycle()
@@ -247,6 +249,8 @@ fun MainScreen(vm: AppViewModel) {
                 lyricScale = lyricScale,
                 lyricOffsetMs = lyricOffsetMs,
                 immersiveDelaySeconds = immersiveDelaySeconds,
+                pulseGain = pulseGain,
+                onPulseGainChange = vm::setPulseGain,
                 onToggleTranslation = { vm.setShowTranslation(!showTranslation) },
                 onToggleTransliteration = { vm.setShowTransliteration(!showTransliteration) },
                 onLyricAnchorChange = vm::setLyricAnchor,
@@ -319,6 +323,7 @@ fun MainScreen(vm: AppViewModel) {
             quality = quality,
             prefetchCount = prefetchCount,
             autoPlayOnLaunch = autoPlayOnLaunch,
+            autoOpenPlayerOnLaunch = autoOpenPlayerOnLaunch,
             cacheSizeBytes = cacheSizeBytes,
             cacheLimitGb = cacheLimitGb,
             cacheTasks = cacheTasks,
@@ -330,6 +335,7 @@ fun MainScreen(vm: AppViewModel) {
             },
             onPrefetchCountChange = vm::setPrefetchCount,
             onAutoPlayOnLaunchChange = vm::setAutoPlayOnLaunch,
+            onAutoOpenPlayerOnLaunchChange = vm::setAutoOpenPlayerOnLaunch,
             onClearCache = vm::clearSongCache,
             onCacheLimitChange = vm::setCacheLimitGb,
             onLogout = {

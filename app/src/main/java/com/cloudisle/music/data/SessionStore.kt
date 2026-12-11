@@ -42,6 +42,8 @@ data class StoredSession(
     val immersiveDelaySeconds: Int = 5,
     val immersiveDelayCustomized: Boolean = false,
     val autoPlayOnLaunch: Boolean = false,
+    val autoOpenPlayerOnLaunch: Boolean = false,
+    val pulseGain: Float = 1f,
     val repeatMode: Int = 2,
     val shuffle: Boolean = false,
     val cacheLimitGb: Int = 2,
@@ -77,6 +79,8 @@ class SessionStore(private val context: Context) {
         val immersiveDelay = intPreferencesKey("immersive_delay_seconds")
         val immersiveDelayCustomized = booleanPreferencesKey("immersive_delay_customized")
         val autoPlayOnLaunch = booleanPreferencesKey("auto_play_on_launch")
+        val autoOpenPlayerOnLaunch = booleanPreferencesKey("auto_open_player_on_launch")
+        val pulseGain = floatPreferencesKey("pulse_gain")
         val repeatMode = intPreferencesKey("repeat_mode")
         val shuffle = booleanPreferencesKey("shuffle")
         val cacheLimitGb = intPreferencesKey("cache_limit_gb")
@@ -99,10 +103,12 @@ class SessionStore(private val context: Context) {
             showTranslation = prefs[Keys.showTranslation] ?: true,
             showTransliteration = prefs[Keys.showTransliteration] ?: false,
             lyricAnchor = (prefs[Keys.lyricAnchor] ?: 0.18f).coerceIn(0f, 0.46f),
-            lyricScale = (prefs[Keys.lyricScale] ?: 1f).coerceIn(0.75f, 2.4f),
+            lyricScale = (prefs[Keys.lyricScale] ?: 1f).coerceIn(0.6f, 3.2f),
             lyricOffsetMs = (prefs[Keys.lyricOffsetMs] ?: 0).coerceIn(-5000, 5000),
             immersiveDelayCustomized = prefs[Keys.immersiveDelayCustomized] ?: false,
             autoPlayOnLaunch = prefs[Keys.autoPlayOnLaunch] ?: false,
+            autoOpenPlayerOnLaunch = prefs[Keys.autoOpenPlayerOnLaunch] ?: false,
+            pulseGain = (prefs[Keys.pulseGain] ?: 1f).coerceIn(0f, 2.5f),
             repeatMode = (prefs[Keys.repeatMode] ?: 2).coerceIn(0, 2),
             shuffle = prefs[Keys.shuffle] ?: false,
             cacheLimitGb = (prefs[Keys.cacheLimitGb] ?: 2).coerceIn(1, 8),
@@ -151,7 +157,7 @@ class SessionStore(private val context: Context) {
     }
 
     suspend fun saveLyricScale(scale: Float) {
-        context.dataStore.edit { it[Keys.lyricScale] = scale.coerceIn(0.75f, 2.4f) }
+        context.dataStore.edit { it[Keys.lyricScale] = scale.coerceIn(0.6f, 3.2f) }
     }
 
     suspend fun saveLyricOffset(offsetMs: Int) {
@@ -188,6 +194,14 @@ class SessionStore(private val context: Context) {
 
     suspend fun saveAutoPlayOnLaunch(enabled: Boolean) {
         context.dataStore.edit { it[Keys.autoPlayOnLaunch] = enabled }
+    }
+
+    suspend fun saveAutoOpenPlayerOnLaunch(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.autoOpenPlayerOnLaunch] = enabled }
+    }
+
+    suspend fun savePulseGain(gain: Float) {
+        context.dataStore.edit { it[Keys.pulseGain] = gain.coerceIn(0f, 2.5f) }
     }
 
     suspend fun saveImmersiveDelay(seconds: Int) {

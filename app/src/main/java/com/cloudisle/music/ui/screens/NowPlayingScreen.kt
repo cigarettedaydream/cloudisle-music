@@ -196,6 +196,8 @@ fun NowPlayingScreen(
     lyricScale: Float,
     lyricOffsetMs: Int,
     immersiveDelaySeconds: Int,
+    pulseGain: Float,
+    onPulseGainChange: (Float) -> Unit,
     onLyricAnchorChange: (Float) -> Unit,
     onLyricScaleChange: (Float) -> Unit,
     onLyricOffsetChange: (Int) -> Unit,
@@ -356,10 +358,10 @@ fun NowPlayingScreen(
             val pulse = if (!state.isPlaying) {
                 0.035f
             } else if (audioLevel > 0.01f) {
-                0.035f + audioLevel.coerceIn(0f, 1f) * 0.13f
+                0.035f + audioLevel.coerceIn(0f, 1f) * 0.13f * pulseGain
             } else {
                 // 没有音频权限或设备不支持 Visualizer 时，只保留很弱的呼吸
-                0.035f + fallbackPulse * 0.035f
+                0.035f + fallbackPulse * 0.035f * pulseGain
             }
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(
@@ -421,6 +423,8 @@ fun NowPlayingScreen(
             onArtistClick = { onArtistClick(it); markInteraction() },
             onLoadMoreComments = onLoadMoreComments,
             onQueueClick = { showQueue = true },
+            pulseGain = pulseGain,
+            onPulseGainChange = onPulseGainChange,
             showImmersiveHint = showImmersiveHint,
         )
     }
@@ -487,6 +491,8 @@ private fun AdaptivePlayer(
     lyricAnchor: Float,
     lyricOffsetMs: Int,
     immersiveDelaySeconds: Int,
+    pulseGain: Float,
+    onPulseGainChange: (Float) -> Unit,
     onToggleLike: () -> Unit,
     onClose: () -> Unit,
     onToggle: () -> Unit,
@@ -785,6 +791,8 @@ private fun AdaptivePlayer(
                 onScaleCommit = onScaleCommit,
                 onImmersiveDelayChange = onImmersiveDelayChange,
                 onImmersiveDelayCommit = onImmersiveDelayCommit,
+                pulseGain = pulseGain,
+                onPulseGainChange = onPulseGainChange,
                 onRequestImmersive = onEnterImmersive,
                 showToolbar = !immersive,
                 showSideExit = !landscape && !immersive && lyricMode,
@@ -1096,6 +1104,8 @@ private fun LyricsPanel(
     onScaleCommit: () -> Unit,
     onImmersiveDelayChange: (Int) -> Unit,
     onImmersiveDelayCommit: () -> Unit,
+    pulseGain: Float,
+    onPulseGainChange: (Float) -> Unit,
     onRequestImmersive: () -> Unit,
     showToolbar: Boolean,
     showSideExit: Boolean,
@@ -1113,6 +1123,7 @@ private fun LyricsPanel(
     val isAnchorDragged by anchorInteraction.collectIsDraggedAsState()
     var showDelayEditor by remember { mutableStateOf(false) }
     var showFontEditor by remember { mutableStateOf(false) }
+    var showPulseEditor by remember { mutableStateOf(false) }
     var lastAdjustAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var toolbarVisible by remember { mutableStateOf(true) }
     var toolbarExpanded by remember { mutableStateOf(false) }
@@ -1132,6 +1143,7 @@ private fun LyricsPanel(
     var sliderAnchor by remember(lyricAnchor) { mutableFloatStateOf(lyricAnchor) }
     var sliderDelay by remember(immersiveDelaySeconds) { mutableIntStateOf(immersiveDelaySeconds) }
     var sliderFont by remember(scale) { mutableFloatStateOf(scale) }
+    var sliderPulse by remember { mutableFloatStateOf(pulseGain) }
     LaunchedEffect(showToolbar) {
         if (showToolbar) {
             toolbarVisible = true
@@ -1148,13 +1160,14 @@ private fun LyricsPanel(
             }
         }
     }
-    LaunchedEffect(showAnchorEditor, showFontEditor, showDelayEditor, lastAdjustAt, isAnchorDragged) {
-        if (!isAnchorDragged && (showAnchorEditor || showFontEditor || showDelayEditor)) {
+    LaunchedEffect(showAnchorEditor, showFontEditor, showDelayEditor, showPulseEditor, lastAdjustAt, isAnchorDragged) {
+        if (!isAnchorDragged && (showAnchorEditor || showFontEditor || showDelayEditor || showPulseEditor)) {
             delay(3_000)
             if (!isAnchorDragged && System.currentTimeMillis() - lastAdjustAt >= 3_000) {
                 showAnchorEditor = false
                 showFontEditor = false
                 showDelayEditor = false
+                showPulseEditor = false
             }
         }
     }
@@ -1222,6 +1235,18 @@ private fun LyricsPanel(
                         Icons.Rounded.FormatSize,
                         contentDescription = "字体大小",
                         tint = if (scale != 1f) Sky else Mist,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = {
+                    markAdjust()
+                    pauseToolbarTimer()
+                    showPulseEditor = true
+                }) {
+                    Icon(
+                        Icons.Rounded.GraphicEq,
+                        contentDescription = "低频律动增益",
+                        tint = if (pulseGain != 1f) Sky else Mist,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -1358,7 +1383,7 @@ private fun LyricsPanel(
                                 startToolbarTimer()
                                 onScaleCommit()
                             },
-                            valueRange = 0.75f..2.4f,
+                            valueRange = 0.6f..3.2f,
                             colors = androidx.compose.material3.SliderDefaults.colors(
                                 thumbColor = accent,
                                 activeTrackColor = accent,
@@ -1370,6 +1395,59 @@ private fun LyricsPanel(
                         ) {
                             Text("小", color = Mist, style = MaterialTheme.typography.labelSmall)
                             Text("大", color = Mist, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showPulseEditor) {
+            Popup(
+                alignment = Alignment.Center,
+                onDismissRequest = { showPulseEditor = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Surface(
+                    color = Surface1.copy(alpha = 0.82f),
+                    shape = RoundedCornerShape(20.dp),
+                    tonalElevation = 8.dp,
+                ) {
+                    Column(Modifier.width(280.dp).padding(20.dp)) {
+                        Text(
+                            text = "低频律动增益",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Snow,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${(sliderPulse * 100).roundToInt()}% · 沉浸式背景闪烁强度",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Mist,
+                        )
+                        Slider(
+                            value = sliderPulse,
+                            onValueChange = {
+                                markAdjust()
+                                sliderPulse = it
+                            },
+                            onValueChangeFinished = {
+                                markAdjust()
+                                startToolbarTimer()
+                                onPulseGainChange(sliderPulse)
+                            },
+                            valueRange = 0f..2.5f,
+                            colors = androidx.compose.material3.SliderDefaults.colors(
+                                thumbColor = accent,
+                                activeTrackColor = accent,
+                            ),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("关", color = Mist, style = MaterialTheme.typography.labelSmall)
+                            Text("250%", color = Mist, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

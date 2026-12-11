@@ -254,6 +254,7 @@ fun SettingsSheet(
     quality: String,
     prefetchCount: Int,
     autoPlayOnLaunch: Boolean,
+    autoOpenPlayerOnLaunch: Boolean,
     cacheSizeBytes: Long,
     cacheLimitGb: Int,
     cacheTasks: List<com.cloudisle.music.playback.CacheTaskStatus>,
@@ -262,6 +263,7 @@ fun SettingsSheet(
     onQualityClick: () -> Unit,
     onPrefetchCountChange: (Int) -> Unit,
     onAutoPlayOnLaunchChange: (Boolean) -> Unit,
+    onAutoOpenPlayerOnLaunchChange: (Boolean) -> Unit,
     onClearCache: () -> Unit,
     onCacheLimitChange: (Int) -> Unit,
     onLogout: () -> Unit,
@@ -372,6 +374,34 @@ fun SettingsSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
+                        text = "启动自动进入播放页",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Snow,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "App 启动恢复上次歌曲后直接打开播放页",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Mist,
+                    )
+                }
+                Switch(
+                    checked = autoOpenPlayerOnLaunch,
+                    onCheckedChange = onAutoOpenPlayerOnLaunchChange,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.035f))
+                    .border(1.dp, Line.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
                         text = "歌曲缓存",
                         style = MaterialTheme.typography.titleSmall,
                         color = Snow,
@@ -454,7 +484,7 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "云屿音乐 1.8.1 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
+                text = "云屿音乐 1.8.2 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
                 style = MaterialTheme.typography.labelSmall,
                 color = Mist.copy(alpha = 0.62f),
                 lineHeight = 17.sp,

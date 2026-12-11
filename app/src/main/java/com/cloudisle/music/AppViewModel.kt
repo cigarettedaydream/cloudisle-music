@@ -224,6 +224,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val launchAutoPlay = runCatching {
                     container.sessionStore.session.first().autoPlayOnLaunch
                 }.getOrDefault(autoPlayOnLaunch.value)
+                val openPlayerOnLaunch = runCatching {
+                    container.sessionStore.session.first().autoOpenPlayerOnLaunch
+                }.getOrDefault(autoOpenPlayerOnLaunch.value)
                 val storedQueue = runCatching { container.sessionStore.lastQueue() }
                     .getOrDefault(emptyList())
                 val queue = if (storedQueue.isEmpty()) {
@@ -235,6 +238,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val index = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
                 player.restoreQueue(queue, index, snapshot.positionMs, launchAutoPlay)
+                if (openPlayerOnLaunch) _showPlayer.value = true
             }
         }
     }
@@ -725,6 +729,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openPlayer() {
+        player.refreshState()
         if (playerState.value.current != null) _showPlayer.value = true
     }
 
@@ -781,6 +786,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.autoPlayOnLaunch }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val autoOpenPlayerOnLaunch: StateFlow<Boolean> = container.session
+        .map { it.autoOpenPlayerOnLaunch }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val pulseGain: StateFlow<Float> = container.session
+        .map { it.pulseGain }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
+
     val showTranslation: StateFlow<Boolean> = container.session
         .map { it.showTranslation }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -811,6 +824,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoPlayOnLaunch(enabled: Boolean) {
         viewModelScope.launch { container.sessionStore.saveAutoPlayOnLaunch(enabled) }
+    }
+
+    fun setAutoOpenPlayerOnLaunch(enabled: Boolean) {
+        viewModelScope.launch { container.sessionStore.saveAutoOpenPlayerOnLaunch(enabled) }
+    }
+
+    fun setPulseGain(gain: Float) {
+        viewModelScope.launch { container.sessionStore.savePulseGain(gain.coerceIn(0f, 2.5f)) }
     }
 
     fun setShowTranslation(show: Boolean) {
