@@ -484,7 +484,7 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "云屿音乐 1.8.2 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
+                text = "云屿音乐 1.8.3 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
                 style = MaterialTheme.typography.labelSmall,
                 color = Mist.copy(alpha = 0.62f),
                 lineHeight = 17.sp,

@@ -13,9 +13,16 @@ android {
         applicationId = "com.cloudisle.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 47
-        versionName = "1.8.2"
+        versionCode = 48
+        versionName = "1.8.3"
         vectorDrawables { useSupportLibrary = true }
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
     }
 
     buildTypes {
