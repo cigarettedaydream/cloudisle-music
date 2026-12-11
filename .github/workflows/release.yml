@@ -27,19 +27,28 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Prepare signing key
+        run: |
+          echo "${{ secrets.CLOUDISLE_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/cloudisle.keystore"
+
       - name: Build release APK
+        env:
+          CLOUDISLE_KEYSTORE: ${{ runner.temp }}/cloudisle.keystore
+          CLOUDISLE_STORE_PASSWORD: ${{ secrets.CLOUDISLE_STORE_PASSWORD }}
+          CLOUDISLE_KEY_ALIAS: ${{ secrets.CLOUDISLE_KEY_ALIAS }}
+          CLOUDISLE_KEY_PASSWORD: ${{ secrets.CLOUDISLE_KEY_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.3
-          name: 云屿音乐 v1.8.3
+          tag_name: v1.8.4
+          name: 云屿音乐 v1.8.4
           draft: false
           overwrite_files: true
           files: app/build/outputs/apk/release/app-release.apk
           body: |
-            正式版 1.8.3。
+            正式版 1.8.4。
 
             - 歌词字号范围扩至 60%–320%
             - 修复切屏后歌曲信息与当前播放不一致
@@ -47,4 +56,5 @@ jobs:
             - 播放页新增低频律动增益
             - 待播歌曲改为当前歌曲播放 10 秒后才预缓存
             - 修复律动增益滑块拖动闪烁
-            - v1 + v2 双签名，修复部分车机安装解析错误
+            - v1 + v2 双签名
+            - 固定发布签名证书，后续更新可直接覆盖安装

@@ -13,12 +13,23 @@ android {
         applicationId = "com.cloudisle.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "1.8.3"
+        versionCode = 49
+        versionName = "1.8.4"
         vectorDrawables { useSupportLibrary = true }
     }
 
     signingConfigs {
+        create("cloudisleRelease") {
+            val storePath = System.getenv("CLOUDISLE_KEYSTORE")
+            if (!storePath.isNullOrBlank()) {
+                storeFile = file(storePath)
+                storePassword = System.getenv("CLOUDISLE_STORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("CLOUDISLE_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("CLOUDISLE_KEY_PASSWORD") ?: "android"
+                enableV1Signing = true
+                enableV2Signing = true
+            }
+        }
         getByName("debug") {
             enableV1Signing = true
             enableV2Signing = true
@@ -29,7 +40,11 @@ android {
         release {
             isMinifyEnabled = false
             // 继续使用现有签名，保证可以直接覆盖安装并保留登录/播放数据
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!System.getenv("CLOUDISLE_KEYSTORE").isNullOrBlank()) {
+                signingConfigs.getByName("cloudisleRelease")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
