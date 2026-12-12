@@ -13,6 +13,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
@@ -178,6 +179,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
+import kotlin.random.Random
 
 @Composable
 fun NowPlayingScreen(
@@ -194,12 +196,16 @@ fun NowPlayingScreen(
     showTransliteration: Boolean,
     lyricAnchor: Float,
     lyricScale: Float,
+    lyricHighlightScale: Float,
     lyricOffsetMs: Int,
     immersiveDelaySeconds: Int,
     pulseGain: Float,
+    pulseDiffusion: Float,
     onPulseGainChange: (Float) -> Unit,
+    onPulseDiffusionChange: (Float) -> Unit,
     onLyricAnchorChange: (Float) -> Unit,
     onLyricScaleChange: (Float) -> Unit,
+    onLyricHighlightScaleChange: (Float) -> Unit,
     onLyricOffsetChange: (Int) -> Unit,
     onImmersiveDelayChange: (Int) -> Unit,
     onToggleTranslation: () -> Unit,
@@ -238,6 +244,7 @@ fun NowPlayingScreen(
     var showQueue by remember { mutableStateOf(false) }
     var showImmersiveHint by remember { mutableStateOf(false) }
     var localScale by rememberSaveable { mutableFloatStateOf(lyricScale) }
+    var localHighlightScale by rememberSaveable { mutableFloatStateOf(lyricHighlightScale) }
     var anchor by rememberSaveable { mutableFloatStateOf(lyricAnchor) }
     var immersiveDelay by rememberSaveable { mutableIntStateOf(immersiveDelaySeconds) }
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -258,7 +265,8 @@ fun NowPlayingScreen(
     val view = LocalView.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
-    val rawAccent = rememberCoverAccent(song.coverUrl)
+    val coverPalette = rememberCoverPalette(song.coverUrl)
+    val rawAccent = coverPalette.firstOrNull() ?: Sky
     val accent by animateColorAsState(rawAccent, tween(900), label = "cover-accent")
     DisposableEffect(immersive, activity) {
         view.keepScreenOn = immersive
@@ -344,7 +352,7 @@ fun NowPlayingScreen(
         )
 
         if (immersive) {
-            val audioLevel by AudioPulse.level.collectAsStateWithLifecycle()
+            val audioBands by AudioPulse.bands.collectAsStateWithLifecycle()
             val fallback = androidx.compose.animation.core.rememberInfiniteTransition(label = "immersive-fallback")
             val fallbackPulse by fallback.animateFloat(
                 initialValue = 0f,
@@ -355,24 +363,68 @@ fun NowPlayingScreen(
                 ),
                 label = "immersive-fallback-alpha",
             )
-            val pulse = if (!state.isPlaying) {
-                0.035f
-            } else if (audioLevel > 0.01f) {
-                0.035f + audioLevel.coerceIn(0f, 1f) * 0.13f * pulseGain
-            } else {
-                // 没有音频权限或设备不支持 Visualizer 时，只保留很弱的呼吸
-                0.035f + fallbackPulse * 0.035f * pulseGain
+            val zoneX = androidx.compose.runtime.remember {
+                List(5) { Animatable(0.15f + Random.nextFloat() * 0.70f) }
             }
+            val zoneY = androidx.compose.runtime.remember {
+                List(5) { Animatable(0.20f + Random.nextFloat() * 0.60f) }
+            }
+            androidx.compose.runtime.LaunchedEffect(immersive, state.isPlaying) {
+                if (immersive) {
+                    while (isActive) {
+                        // 每 5 秒换一批目标点，用 6 秒缓动，区域会一直在背景里慢慢漂移
+                        delay(5_000)
+                        zoneX.forEach { anim ->
+                            launch {
+                                anim.animateTo(
+                                    targetValue = 0.10f + Random.nextFloat() * 0.80f,
+                                    animationSpec = tween(6_000, easing = LinearEasing),
+                                )
+                            }
+                        }
+                        zoneY.forEach { anim ->
+                            launch {
+                                anim.animateTo(
+                                    targetValue = 0.16f + Random.nextFloat() * 0.68f,
+                                    animationSpec = tween(6_000, easing = LinearEasing),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            val hasAudio = audioBands.any { it > 0.01f }
+            // 直接使用从封面提取的多组主色，每个频段一个颜色
+            val zoneColors = coverPalette
             Canvas(Modifier.fillMaxSize()) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = pulse), Color.Transparent),
-                        center = Offset(size.width * 0.5f, size.height * 0.55f),
-                        radius = size.maxDimension * 0.75f,
-                    ),
-                    radius = size.maxDimension * 0.75f,
-                    center = Offset(size.width * 0.5f, size.height * 0.55f),
-                )
+                zoneX.forEachIndexed { index, xAnim ->
+                    val level = audioBands.getOrElse(index) { 0f }.coerceIn(0f, 1f)
+                    val alpha = when {
+                        !state.isPlaying -> 0.012f
+                        hasAudio -> 0.012f + level * 0.16f * pulseGain
+                        else -> 0.012f + fallbackPulse * 0.025f * pulseGain
+                    }.coerceIn(0f, 0.38f)
+                    val center = Offset(
+                        xAnim.value * size.width,
+                        zoneY[index].value * size.height,
+                    )
+                    val radius = size.minDimension * (0.36f + 0.24f * level) *
+                        pulseDiffusion.coerceIn(0.4f, 2.0f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                zoneColors[index % zoneColors.size].copy(alpha = alpha * 0.55f),
+                                zoneColors[index % zoneColors.size].copy(alpha = alpha * 0.22f),
+                                zoneColors[index % zoneColors.size].copy(alpha = alpha * 0.06f),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = radius,
+                        ),
+                        radius = radius,
+                        center = center,
+                    )
+                }
             }
         }
 
@@ -394,6 +446,7 @@ fun NowPlayingScreen(
             showTranslation = showTranslation,
             showTransliteration = showTransliteration,
             lyricScale = localScale,
+            lyricHighlightScale = localHighlightScale,
             lyricAnchor = anchor,
             lyricOffsetMs = lyricOffsetMs,
             immersiveDelaySeconds = immersiveDelay,
@@ -420,11 +473,15 @@ fun NowPlayingScreen(
             onToggleTransliteration = { onToggleTransliteration(); markInteraction() },
             onScaleChange = { localScale = it; markInteraction() },
             onScaleCommit = { onLyricScaleChange(localScale) },
+            onHighlightScaleChange = { localHighlightScale = it; markInteraction() },
+            onHighlightScaleCommit = { onLyricHighlightScaleChange(localHighlightScale) },
             onArtistClick = { onArtistClick(it); markInteraction() },
             onLoadMoreComments = onLoadMoreComments,
             onQueueClick = { showQueue = true },
             pulseGain = pulseGain,
+            pulseDiffusion = pulseDiffusion,
             onPulseGainChange = onPulseGainChange,
+            onPulseDiffusionChange = onPulseDiffusionChange,
             showImmersiveHint = showImmersiveHint,
         )
     }
@@ -488,11 +545,14 @@ private fun AdaptivePlayer(
     showTranslation: Boolean,
     showTransliteration: Boolean,
     lyricScale: Float,
+    lyricHighlightScale: Float,
     lyricAnchor: Float,
     lyricOffsetMs: Int,
     immersiveDelaySeconds: Int,
     pulseGain: Float,
+    pulseDiffusion: Float,
     onPulseGainChange: (Float) -> Unit,
+    onPulseDiffusionChange: (Float) -> Unit,
     onToggleLike: () -> Unit,
     onClose: () -> Unit,
     onToggle: () -> Unit,
@@ -511,6 +571,8 @@ private fun AdaptivePlayer(
     onToggleTransliteration: () -> Unit,
     onScaleChange: (Float) -> Unit,
     onScaleCommit: () -> Unit,
+    onHighlightScaleChange: (Float) -> Unit,
+    onHighlightScaleCommit: () -> Unit,
     onLyricAnchorChange: (Float) -> Unit,
     onLyricOffsetChange: (Int) -> Unit,
     onLyricAnchorCommit: () -> Unit,
@@ -781,6 +843,7 @@ private fun AdaptivePlayer(
                 showTranslation = showTranslation,
                 showTransliteration = showTransliteration,
                 scale = lyricScale,
+                highlightScale = lyricHighlightScale,
                 accent = accent,
                 lyricAnchor = lyricAnchor,
                 lyricOffsetMs = lyricOffsetMs,
@@ -789,10 +852,13 @@ private fun AdaptivePlayer(
                 onLyricAnchorCommit = onLyricAnchorCommit,
                 onLyricOffsetChange = onLyricOffsetChange,
                 onScaleCommit = onScaleCommit,
+                onHighlightScaleCommit = onHighlightScaleCommit,
                 onImmersiveDelayChange = onImmersiveDelayChange,
                 onImmersiveDelayCommit = onImmersiveDelayCommit,
                 pulseGain = pulseGain,
+                pulseDiffusion = pulseDiffusion,
                 onPulseGainChange = onPulseGainChange,
+                onPulseDiffusionChange = onPulseDiffusionChange,
                 onRequestImmersive = onEnterImmersive,
                 showToolbar = !immersive,
                 showSideExit = !landscape && !immersive && lyricMode,
@@ -803,6 +869,7 @@ private fun AdaptivePlayer(
                 onToggleTranslation = onToggleTranslation,
                 onToggleTransliteration = onToggleTransliteration,
                 onScaleChange = onScaleChange,
+                onHighlightScaleChange = onHighlightScaleChange,
                 onTouch = {},
             )
         }
@@ -1094,6 +1161,7 @@ private fun LyricsPanel(
     showTranslation: Boolean,
     showTransliteration: Boolean,
     scale: Float,
+    highlightScale: Float,
     accent: Color,
     lyricAnchor: Float,
     lyricOffsetMs: Int,
@@ -1102,10 +1170,13 @@ private fun LyricsPanel(
     onLyricOffsetChange: (Int) -> Unit,
     onLyricAnchorCommit: () -> Unit,
     onScaleCommit: () -> Unit,
+    onHighlightScaleCommit: () -> Unit,
     onImmersiveDelayChange: (Int) -> Unit,
     onImmersiveDelayCommit: () -> Unit,
     pulseGain: Float,
+    pulseDiffusion: Float,
     onPulseGainChange: (Float) -> Unit,
+    onPulseDiffusionChange: (Float) -> Unit,
     onRequestImmersive: () -> Unit,
     showToolbar: Boolean,
     showSideExit: Boolean,
@@ -1116,6 +1187,7 @@ private fun LyricsPanel(
     onToggleTranslation: () -> Unit,
     onToggleTransliteration: () -> Unit,
     onScaleChange: (Float) -> Unit,
+    onHighlightScaleChange: (Float) -> Unit,
     onTouch: () -> Unit,
 ) {
     var showAnchorEditor by remember { mutableStateOf(false) }
@@ -1143,7 +1215,9 @@ private fun LyricsPanel(
     var sliderAnchor by remember(lyricAnchor) { mutableFloatStateOf(lyricAnchor) }
     var sliderDelay by remember(immersiveDelaySeconds) { mutableIntStateOf(immersiveDelaySeconds) }
     var sliderFont by remember(scale) { mutableFloatStateOf(scale) }
+    var sliderHighlight by remember(highlightScale) { mutableFloatStateOf(highlightScale) }
     var sliderPulse by remember { mutableFloatStateOf(pulseGain) }
+    var sliderDiffusion by remember { mutableFloatStateOf(pulseDiffusion) }
     LaunchedEffect(showToolbar) {
         if (showToolbar) {
             toolbarVisible = true
@@ -1246,7 +1320,7 @@ private fun LyricsPanel(
                     Icon(
                         Icons.Rounded.GraphicEq,
                         contentDescription = "低频律动增益",
-                        tint = if (pulseGain != 1f) Sky else Mist,
+                        tint = if (pulseGain != 1f || pulseDiffusion != 1f) Sky else Mist,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -1396,6 +1470,47 @@ private fun LyricsPanel(
                             Text("小", color = Mist, style = MaterialTheme.typography.labelSmall)
                             Text("大", color = Mist, style = MaterialTheme.typography.labelSmall)
                         }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = "高亮放大",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Snow,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (sliderHighlight <= 0.01f) {
+                                "0% · 只高亮，不放大"
+                            } else {
+                                "${(sliderHighlight * 100).roundToInt()}% · 当前行额外放大"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Mist,
+                        )
+                        Slider(
+                            value = sliderHighlight,
+                            onValueChange = {
+                                markAdjust()
+                                sliderHighlight = it
+                                onHighlightScaleChange(it)
+                            },
+                            onValueChangeFinished = {
+                                markAdjust()
+                                startToolbarTimer()
+                                onHighlightScaleCommit()
+                            },
+                            valueRange = 0f..1.5f,
+                            colors = androidx.compose.material3.SliderDefaults.colors(
+                                thumbColor = accent,
+                                activeTrackColor = accent,
+                            ),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("只高亮", color = Mist, style = MaterialTheme.typography.labelSmall)
+                            Text("150%", color = Mist, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -1448,6 +1563,42 @@ private fun LyricsPanel(
                         ) {
                             Text("关", color = Mist, style = MaterialTheme.typography.labelSmall)
                             Text("250%", color = Mist, style = MaterialTheme.typography.labelSmall)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "扩散范围",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Snow,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "${(sliderDiffusion * 100).roundToInt()}% · 光斑越大越柔和",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Mist,
+                        )
+                        Slider(
+                            value = sliderDiffusion,
+                            onValueChange = {
+                                markAdjust()
+                                sliderDiffusion = it
+                            },
+                            onValueChangeFinished = {
+                                markAdjust()
+                                startToolbarTimer()
+                                onPulseDiffusionChange(sliderDiffusion)
+                            },
+                            valueRange = 0.4f..2.0f,
+                            colors = androidx.compose.material3.SliderDefaults.colors(
+                                thumbColor = accent,
+                                activeTrackColor = accent,
+                            ),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("聚拢", color = Mist, style = MaterialTheme.typography.labelSmall)
+                            Text("弥散", color = Mist, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -1524,6 +1675,7 @@ private fun LyricsPanel(
                 showTranslation = showTranslation,
                 showTransliteration = showTransliteration,
                 scale = scale,
+                highlightScale = highlightScale,
                 accent = accent,
                 scrollAnchor = lyricAnchor,
                 offsetMs = lyricOffsetMs,
@@ -1584,6 +1736,7 @@ fun LyricsView(
     showTranslation: Boolean,
     showTransliteration: Boolean,
     scale: Float,
+    highlightScale: Float,
     accent: Color,
     scrollAnchor: Float,
     offsetMs: Int,
@@ -1680,7 +1833,7 @@ fun LyricsView(
                 label = "lyric-color",
             )
             val targetSize = when {
-                active -> 25f
+                active -> 15f + 10f * highlightScale
                 olderPast -> 12f
                 past -> 13f
                 else -> 15f
@@ -1691,7 +1844,7 @@ fun LyricsView(
                 label = "lyric-font-size",
             )
             val lift by animateDpAsState(
-                targetValue = if (active) (-7).dp else 0.dp,
+                targetValue = if (active) (-7f * highlightScale).dp else 0.dp,
                 animationSpec = spring(dampingRatio = 0.5f, stiffness = 300f),
                 label = "lyric-lift",
             )
@@ -2525,9 +2678,9 @@ private fun CommentRow(comment: Comment) {
 }
 
 @Composable
-private fun rememberCoverAccent(url: String): Color {
+private fun rememberCoverPalette(url: String): List<Color> {
     val context = LocalContext.current
-    var accent by remember(url) { mutableStateOf(Sky) }
+    var palette by remember(url) { mutableStateOf(listOf(Sky)) }
     LaunchedEffect(url) {
         if (url.isBlank()) return@LaunchedEffect
         val request = ImageRequest.Builder(context)
@@ -2538,13 +2691,13 @@ private fun rememberCoverAccent(url: String): Color {
         val result = runCatching { context.imageLoader.execute(request) }.getOrNull()
         val drawable = (result as? SuccessResult)?.drawable ?: return@LaunchedEffect
         val bitmap = runCatching { drawable.toBitmap(64, 64) }.getOrNull() ?: return@LaunchedEffect
-        accent = extractCoverAccent(bitmap)
+        palette = extractCoverPalette(bitmap)
     }
-    return accent
+    return palette
 }
 
-private fun extractCoverAccent(bitmap: Bitmap): Color {
-    if (bitmap.width <= 0 || bitmap.height <= 0) return Sky
+private fun extractCoverPalette(bitmap: Bitmap): List<Color> {
+    if (bitmap.width <= 0 || bitmap.height <= 0) return listOf(Sky)
     val stepX = (bitmap.width / 48).coerceAtLeast(1)
     val stepY = (bitmap.height / 48).coerceAtLeast(1)
     val buckets = HashMap<Int, LongArray>()
@@ -2559,8 +2712,8 @@ private fun extractCoverAccent(bitmap: Bitmap): Color {
                 val g = (pixel shr 8) and 0xFF
                 val b = pixel and 0xFF
                 val lum = (r + g + b) / 3
-                if (lum in 18..242) {
-                    val key = ((r / 32) shl 8) or ((g / 32) shl 4) or (b / 32)
+                if (lum in 14..246) {
+                    val key = ((r / 24) shl 8) or ((g / 24) shl 4) or (b / 24)
                     val bucket = buckets.getOrPut(key) { LongArray(4) }
                     bucket[0]++
                     bucket[1] += r.toLong()
@@ -2572,7 +2725,8 @@ private fun extractCoverAccent(bitmap: Bitmap): Color {
         }
         y += stepY
     }
-    val best = buckets.values.maxByOrNull { bucket ->
+    data class Candidate(val color: Color, val score: Float)
+    val candidates = buckets.values.mapNotNull { bucket ->
         val count = bucket[0].coerceAtLeast(1)
         val r = bucket[1] / count
         val g = bucket[2] / count
@@ -2580,15 +2734,37 @@ private fun extractCoverAccent(bitmap: Bitmap): Color {
         val max = maxOf(r, g, b)
         val min = minOf(r, g, b)
         val saturation = (max - min).toFloat() / 255f
-        bucket[0] * (0.65f + saturation * 1.6f)
-    } ?: return Sky
-    val count = best[0].coerceAtLeast(1)
-    val r = (best[1] / count).toInt()
-    val g = (best[2] / count).toInt()
-    val b = (best[3] / count).toInt()
-    val color = Color(r, g, b)
-    val luminance = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-    return if (luminance < 0.42f) lerp(color, Color.White, 0.32f) else color
+        val luminance = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+        if (luminance < 0.08f || luminance > 0.96f) return@mapNotNull null
+        val score = bucket[0] * (0.6f + saturation * 2.0f)
+        var color = Color(r.toInt(), g.toInt(), b.toInt())
+        if (luminance < 0.42f) color = lerp(color, Color.White, 0.32f)
+        Candidate(color, score)
+    }.sortedByDescending { it.score }
+    if (candidates.isEmpty()) return listOf(Sky)
+    val picked = mutableListOf<Color>()
+    for (candidate in candidates) {
+        val distinct = picked.none { existing ->
+            val dr = (existing.red - candidate.color.red) * 255f
+            val dg = (existing.green - candidate.color.green) * 255f
+            val db = (existing.blue - candidate.color.blue) * 255f
+            kotlin.math.sqrt(dr * dr + dg * dg + db * db) > 46f
+        }
+        if (distinct) picked += candidate.color
+        if (picked.size == 5) break
+    }
+    // 封面本身颜色很少时，用已经提取到的颜色做同色系深浅补足，仍不引入固定色
+    val base = picked.firstOrNull() ?: Sky
+    while (picked.size < 5) {
+        val i = picked.size
+        picked += when (i) {
+            1 -> lerp(base, Color.White, 0.22f)
+            2 -> lerp(base, Color.Black, 0.16f)
+            3 -> lerp(base, Color.White, 0.38f)
+            else -> lerp(base, Color.Black, 0.30f)
+        }
+    }
+    return picked
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

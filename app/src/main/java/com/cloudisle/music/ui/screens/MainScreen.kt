@@ -89,6 +89,7 @@ fun MainScreen(vm: AppViewModel) {
     val autoPlayOnLaunch by vm.autoPlayOnLaunch.collectAsStateWithLifecycle()
     val autoOpenPlayerOnLaunch by vm.autoOpenPlayerOnLaunch.collectAsStateWithLifecycle()
     val pulseGain by vm.pulseGain.collectAsStateWithLifecycle()
+    val pulseDiffusion by vm.pulseDiffusion.collectAsStateWithLifecycle()
     val cacheSizeBytes by vm.cacheSizeBytes.collectAsStateWithLifecycle()
     val cacheTasks by vm.cacheTasks.collectAsStateWithLifecycle()
     val cacheLimitGb by vm.cacheLimitGb.collectAsStateWithLifecycle()
@@ -105,6 +106,7 @@ fun MainScreen(vm: AppViewModel) {
     val showTransliteration by vm.showTransliteration.collectAsStateWithLifecycle()
     val lyricAnchor by vm.lyricAnchor.collectAsStateWithLifecycle()
     val lyricScale by vm.lyricScale.collectAsStateWithLifecycle()
+    val lyricHighlightScale by vm.lyricHighlightScale.collectAsStateWithLifecycle()
     val lyricOffsetMs by vm.lyricOffsetMs.collectAsStateWithLifecycle()
     val immersiveDelaySeconds by vm.immersiveDelaySeconds.collectAsStateWithLifecycle()
     val currentQualityInfo = actualQuality?.takeIf { it.songId == playerState.current?.id }
@@ -247,14 +249,18 @@ fun MainScreen(vm: AppViewModel) {
                 showTransliteration = showTransliteration,
                 lyricAnchor = lyricAnchor,
                 lyricScale = lyricScale,
+                lyricHighlightScale = lyricHighlightScale,
                 lyricOffsetMs = lyricOffsetMs,
                 immersiveDelaySeconds = immersiveDelaySeconds,
                 pulseGain = pulseGain,
+                pulseDiffusion = pulseDiffusion,
                 onPulseGainChange = vm::setPulseGain,
+                onPulseDiffusionChange = vm::setPulseDiffusion,
                 onToggleTranslation = { vm.setShowTranslation(!showTranslation) },
                 onToggleTransliteration = { vm.setShowTransliteration(!showTransliteration) },
                 onLyricAnchorChange = vm::setLyricAnchor,
                 onLyricScaleChange = vm::setLyricScale,
+                onLyricHighlightScaleChange = vm::setLyricHighlightScale,
                 onLyricOffsetChange = vm::setLyricOffsetMs,
                 onImmersiveDelayChange = vm::setImmersiveDelaySeconds,
                 onToggleLike = {

@@ -42,19 +42,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.4
-          name: 云屿音乐 v1.8.4
+          tag_name: v1.8.10
+          name: 云屿音乐 v1.8.10
           draft: false
           overwrite_files: true
           files: app/build/outputs/apk/release/app-release.apk
           body: |
-            正式版 1.8.4。
+            正式版 1.8.10。
 
-            - 歌词字号范围扩至 60%–320%
-            - 修复切屏后歌曲信息与当前播放不一致
-            - 新增启动自动进入播放页
-            - 播放页新增低频律动增益
-            - 待播歌曲改为当前歌曲播放 10 秒后才预缓存
-            - 修复律动增益滑块拖动闪烁
-            - v1 + v2 双签名
-            - 固定发布签名证书，后续更新可直接覆盖安装
+            - 高亮行放大效果可调，最低 0% 只高亮不放大
+            - 沉浸式律动改为 5 个频段、多个随机漂移的柔光区域
+            - 封面提取多组主色，分别对应不同频段
+            - 新增扩散范围调节，和律动增益放在同一设置面板
+            - 偏好文件自动备份，损坏时自动恢复

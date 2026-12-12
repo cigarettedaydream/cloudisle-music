@@ -13,8 +13,8 @@ android {
         applicationId = "com.cloudisle.music"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "1.8.4"
+        versionCode = 55
+        versionName = "1.8.10"
         vectorDrawables { useSupportLibrary = true }
     }
 

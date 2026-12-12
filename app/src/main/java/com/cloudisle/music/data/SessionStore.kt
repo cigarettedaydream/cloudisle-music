@@ -2,23 +2,37 @@ package com.cloudisle.music.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.core.PreferencesSerializer
+import androidx.datastore.preferences.PreferencesProto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import okio.Buffer
+import java.io.File
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "cloud_isle_session")
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "cloud_isle_session",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 data class StoredPlayback(
     val song: Song,
@@ -38,12 +52,14 @@ data class StoredSession(
     val showTransliteration: Boolean = false,
     val lyricAnchor: Float = 0.18f,
     val lyricScale: Float = 1f,
+    val lyricHighlightScale: Float = 1f,
     val lyricOffsetMs: Int = 0,
     val immersiveDelaySeconds: Int = 5,
     val immersiveDelayCustomized: Boolean = false,
     val autoPlayOnLaunch: Boolean = false,
     val autoOpenPlayerOnLaunch: Boolean = false,
     val pulseGain: Float = 1f,
+    val pulseDiffusion: Float = 1f,
     val repeatMode: Int = 2,
     val shuffle: Boolean = false,
     val cacheLimitGb: Int = 2,
@@ -61,6 +77,59 @@ data class StoredSession(
 
 class SessionStore(private val context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val mainPreferencesFile = File(
+        context.filesDir,
+        "datastore/cloud_isle_session.preferences_pb",
+    )
+    private val backupPreferencesFile = File(
+        context.filesDir,
+        "cloud_isle_session.preferences_pb.bak",
+    )
+    private val backupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // DataStore 的写入可能被车机突然断电截断。启动前先校验主文件，
+        // 损坏时用上一份完整备份覆盖恢复，恢复失败才让 CorruptionHandler 重置。
+        repairFromBackup()
+        backupScope.launch {
+            context.dataStore.data.collect {
+                runCatching { backupIfValid() }
+            }
+        }
+    }
+
+    private fun fileIsValid(file: File): Boolean {
+        if (!file.exists() || file.length() == 0L) return false
+        return runCatching {
+            PreferencesProto.PreferenceMap.parseFrom(file.readBytes())
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun repairFromBackup() {
+        if (!mainPreferencesFile.exists() || fileIsValid(mainPreferencesFile)) return
+        if (!fileIsValid(backupPreferencesFile)) return
+        runCatching {
+            val temp = File(mainPreferencesFile.parentFile, "preferences_pb.restore.tmp")
+            backupPreferencesFile.copyTo(temp, overwrite = true)
+            if (!temp.renameTo(mainPreferencesFile)) {
+                temp.copyTo(mainPreferencesFile, overwrite = true)
+                temp.delete()
+            }
+        }
+    }
+
+    private fun backupIfValid() {
+        // 主文件刚由 DataStore 成功写出；直接复制，避免校验器误判导致没有备份
+        runCatching {
+            val temp = File(mainPreferencesFile.parentFile, "preferences_pb.backup.tmp")
+            mainPreferencesFile.copyTo(temp, overwrite = true)
+            if (!temp.renameTo(backupPreferencesFile)) {
+                temp.copyTo(backupPreferencesFile, overwrite = true)
+                temp.delete()
+            }
+        }
+    }
 
     private object Keys {
         val baseUrl = stringPreferencesKey("base_url")
@@ -75,12 +144,14 @@ class SessionStore(private val context: Context) {
         val showTransliteration = booleanPreferencesKey("show_transliteration")
         val lyricAnchor = floatPreferencesKey("lyric_anchor")
         val lyricScale = floatPreferencesKey("lyric_scale")
+        val lyricHighlightScale = floatPreferencesKey("lyric_highlight_scale")
         val lyricOffsetMs = intPreferencesKey("lyric_offset_ms")
         val immersiveDelay = intPreferencesKey("immersive_delay_seconds")
         val immersiveDelayCustomized = booleanPreferencesKey("immersive_delay_customized")
         val autoPlayOnLaunch = booleanPreferencesKey("auto_play_on_launch")
         val autoOpenPlayerOnLaunch = booleanPreferencesKey("auto_open_player_on_launch")
         val pulseGain = floatPreferencesKey("pulse_gain")
+        val pulseDiffusion = floatPreferencesKey("pulse_diffusion")
         val repeatMode = intPreferencesKey("repeat_mode")
         val shuffle = booleanPreferencesKey("shuffle")
         val cacheLimitGb = intPreferencesKey("cache_limit_gb")
@@ -104,11 +175,13 @@ class SessionStore(private val context: Context) {
             showTransliteration = prefs[Keys.showTransliteration] ?: false,
             lyricAnchor = (prefs[Keys.lyricAnchor] ?: 0.18f).coerceIn(0f, 0.46f),
             lyricScale = (prefs[Keys.lyricScale] ?: 1f).coerceIn(0.6f, 3.2f),
+            lyricHighlightScale = (prefs[Keys.lyricHighlightScale] ?: 1f).coerceIn(0f, 1.5f),
             lyricOffsetMs = (prefs[Keys.lyricOffsetMs] ?: 0).coerceIn(-5000, 5000),
             immersiveDelayCustomized = prefs[Keys.immersiveDelayCustomized] ?: false,
             autoPlayOnLaunch = prefs[Keys.autoPlayOnLaunch] ?: false,
             autoOpenPlayerOnLaunch = prefs[Keys.autoOpenPlayerOnLaunch] ?: false,
             pulseGain = (prefs[Keys.pulseGain] ?: 1f).coerceIn(0f, 2.5f),
+            pulseDiffusion = (prefs[Keys.pulseDiffusion] ?: 1f).coerceIn(0.4f, 2.0f),
             repeatMode = (prefs[Keys.repeatMode] ?: 2).coerceIn(0, 2),
             shuffle = prefs[Keys.shuffle] ?: false,
             cacheLimitGb = (prefs[Keys.cacheLimitGb] ?: 2).coerceIn(1, 8),
@@ -160,6 +233,10 @@ class SessionStore(private val context: Context) {
         context.dataStore.edit { it[Keys.lyricScale] = scale.coerceIn(0.6f, 3.2f) }
     }
 
+    suspend fun saveLyricHighlightScale(scale: Float) {
+        context.dataStore.edit { it[Keys.lyricHighlightScale] = scale.coerceIn(0f, 1.5f) }
+    }
+
     suspend fun saveLyricOffset(offsetMs: Int) {
         context.dataStore.edit { it[Keys.lyricOffsetMs] = offsetMs.coerceIn(-5000, 5000) }
     }
@@ -202,6 +279,10 @@ class SessionStore(private val context: Context) {
 
     suspend fun savePulseGain(gain: Float) {
         context.dataStore.edit { it[Keys.pulseGain] = gain.coerceIn(0f, 2.5f) }
+    }
+
+    suspend fun savePulseDiffusion(diffusion: Float) {
+        context.dataStore.edit { it[Keys.pulseDiffusion] = diffusion.coerceIn(0.4f, 2.0f) }
     }
 
     suspend fun saveImmersiveDelay(seconds: Int) {

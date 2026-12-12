@@ -794,6 +794,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.pulseGain }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
 
+    val pulseDiffusion: StateFlow<Float> = container.session
+        .map { it.pulseDiffusion }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
+
     val showTranslation: StateFlow<Boolean> = container.session
         .map { it.showTranslation }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -808,6 +812,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     val lyricScale: StateFlow<Float> = container.session
         .map { it.lyricScale }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
+
+    val lyricHighlightScale: StateFlow<Float> = container.session
+        .map { it.lyricHighlightScale }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
 
     val lyricOffsetMs: StateFlow<Int> = container.session
@@ -834,6 +842,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { container.sessionStore.savePulseGain(gain.coerceIn(0f, 2.5f)) }
     }
 
+    fun setPulseDiffusion(diffusion: Float) {
+        viewModelScope.launch { container.sessionStore.savePulseDiffusion(diffusion.coerceIn(0.4f, 2.0f)) }
+    }
+
     fun setShowTranslation(show: Boolean) {
         viewModelScope.launch { container.sessionStore.saveShowTranslation(show) }
     }
@@ -848,6 +860,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLyricScale(scale: Float) {
         viewModelScope.launch { container.sessionStore.saveLyricScale(scale) }
+    }
+
+    fun setLyricHighlightScale(scale: Float) {
+        viewModelScope.launch { container.sessionStore.saveLyricHighlightScale(scale) }
     }
 
     fun setLyricOffsetMs(offsetMs: Int) {

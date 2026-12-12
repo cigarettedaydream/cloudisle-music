@@ -125,7 +125,7 @@ fun LibraryScreen(
 
         item {
             Text(
-                text = "云屿音乐 1.8.4 · 非官方客户端 · 仅限个人使用",
+                text = "云屿音乐 1.8.10 · 非官方客户端 · 仅限个人使用",
                 style = MaterialTheme.typography.labelSmall,
                 color = Mist.copy(alpha = 0.55f),
                 modifier = Modifier.fillMaxWidth(),
