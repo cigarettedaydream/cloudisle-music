@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -502,15 +503,99 @@ class NcmApi(context: Context? = null) {
     }
 
     /**
-     * 听歌打卡不是播放的必要条件；独立版先不发送统计，避免引入额外的 clientlog 域名。
+     * 网易云当前只把 clientlog 域名的 eapi weblog 计入最近播放/听歌排行。
+     * startplay 驱动“最近播放”，play + 实际播放秒数驱动“听歌排行”。
+     * 使用 PC 客户端身份（os=osx），android 身份会被服务端静默丢弃。
      */
+    suspend fun scrobbleStart(songId: Long, sourceId: Long = 0L) {
+        if (songId <= 0L || cookies.get("MUSIC_U").isNullOrBlank()) return
+        val event = buildJsonObject {
+            put("action", JsonPrimitive("startplay"))
+            put("json", buildJsonObject {
+                put("id", JsonPrimitive(songId.toString()))
+                put("type", JsonPrimitive("song"))
+                put("mainsite", JsonPrimitive("1"))
+                put("mainsiteWeb", JsonPrimitive("1"))
+                put("content", JsonPrimitive("id=${sourceId.coerceAtLeast(0L)}"))
+            })
+        }
+        val logs = buildJsonArray { add(event) }.toString()
+        clientLogEapi("/api/feedback/weblog", buildJsonObject {
+            put("logs", JsonPrimitive(logs))
+            put("e_r", JsonPrimitive(false))
+        })
+    }
+
+    suspend fun scrobblePlay(songId: Long, sourceId: Long = 0L, playedMs: Long) {
+        if (songId <= 0L || cookies.get("MUSIC_U").isNullOrBlank()) return
+        val seconds = (playedMs / 1000L).coerceAtLeast(1L)
+        val event = buildJsonObject {
+            put("action", JsonPrimitive("play"))
+            put("json", buildJsonObject {
+                put("type", JsonPrimitive("song"))
+                put("wifi", JsonPrimitive(0))
+                put("download", JsonPrimitive(0))
+                put("id", JsonPrimitive(songId.toString()))
+                put("time", JsonPrimitive(seconds))
+                put("end", JsonPrimitive("playend"))
+                put("source", JsonPrimitive("list"))
+                put("sourceId", JsonPrimitive(sourceId.coerceAtLeast(0L).toString()))
+                put("mainsite", JsonPrimitive("1"))
+                put("mainsiteWeb", JsonPrimitive("1"))
+                put("content", JsonPrimitive("id=${sourceId.coerceAtLeast(0L)}"))
+            })
+        }
+        val logs = buildJsonArray { add(event) }.toString()
+        clientLogEapi("/api/feedback/weblog", buildJsonObject {
+            put("logs", JsonPrimitive(logs))
+            put("e_r", JsonPrimitive(false))
+        })
+    }
+
+    private suspend fun clientLogEapi(path: String, data: JsonObject): JsonObject = withContext(Dispatchers.IO) {
+        val header = buildJsonObject {
+            put("osver", JsonPrimitive("15.5"))
+            put("deviceId", JsonPrimitive(deviceId))
+            put("os", JsonPrimitive("osx"))
+            put("appver", JsonPrimitive("3.1.10.5100"))
+            put("versioncode", JsonPrimitive("140"))
+            put("mobilename", JsonPrimitive(""))
+            put("buildver", JsonPrimitive((System.currentTimeMillis() / 1000).toString()))
+            put("resolution", JsonPrimitive("1920x1080"))
+            put("__csrf", JsonPrimitive(cookies.get("__csrf").orEmpty()))
+            put("channel", JsonPrimitive("netease"))
+            put("requestId", JsonPrimitive("${System.currentTimeMillis()}_0001"))
+            cookies.get("MUSIC_U")?.takeIf { it.isNotBlank() }?.let { put("MUSIC_U", JsonPrimitive(it)) }
+            cookies.get("NMTID")?.takeIf { it.isNotBlank() }?.let { put("NMTID", JsonPrimitive(it)) }
+        }
+        val payload = buildJsonObject {
+            data.forEach { (key, value) -> put(key, value) }
+            put("header", header)
+        }
+        val body = "params=${NeteaseCrypto.eapi(path, payload.toString())}".toRequestBody(formType)
+        val cookieHeader = header.entries.joinToString("; ") { (key, value) ->
+            "${NeteaseCrypto.encode(key)}=${NeteaseCrypto.encode((value as JsonPrimitive).content)}"
+        }
+        val request = Request.Builder()
+            .url("https://clientlog.music.163.com/eapi/${path.removePrefix("/api/")}")
+            .header("Cookie", cookieHeader)
+            .header("User-Agent", weapiUserAgent)
+            .header("Referer", "https://music.163.com")
+            .post(body)
+            .build()
+        execute(request)
+    }
+
     suspend fun scrobble(
-        @Suppress("UNUSED_PARAMETER") baseUrl: String,
-        @Suppress("UNUSED_PARAMETER") cookie: String,
-        @Suppress("UNUSED_PARAMETER") songId: Long,
-        @Suppress("UNUSED_PARAMETER") sourceId: Long,
-        @Suppress("UNUSED_PARAMETER") playedMs: Long,
-    ) = Unit
+        baseUrl: String,
+        cookie: String,
+        songId: Long,
+        sourceId: Long,
+        playedMs: Long,
+    ) {
+        scrobbleStart(songId, sourceId)
+        scrobblePlay(songId, sourceId, playedMs)
+    }
 
     fun parseLyric(
         lrc: String,

@@ -742,7 +742,9 @@ private fun AdaptivePlayer(
                 },
         ) {
             CoverImage(
-                url = song.coverUrl,
+                url = remember(song.coverUrl) {
+                    song.coverUrl.replace(Regex("param=\\d+y\\d+"), "param=1080y1080")
+                },
                 modifier = Modifier.fillMaxSize(),
                 corner = if (immersive) 12.dp else 30.dp,
                 contentDescription = song.name,

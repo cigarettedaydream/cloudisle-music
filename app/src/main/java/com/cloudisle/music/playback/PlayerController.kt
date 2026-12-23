@@ -168,7 +168,6 @@ class PlayerController(context: Context) {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 retryCount = 0
-                decoderRecoveryAttempts = 0
                 retryJob?.cancel()
                 _state.update { it.copy(isPlaying = true, error = null) }
             } else {
@@ -535,6 +534,11 @@ class PlayerController(context: Context) {
     }
 
     private fun tryDecoderFallback(error: PlaybackException): Boolean {
+        val errorText = generateSequence(error as Throwable) { it.cause }
+            .mapNotNull { it.message }
+            .joinToString(" ")
+        // 192kHz FLAC / 音频输出卡死时，Media3 会抛 ERROR_CODE_UNSPECIFIED 的
+        // "Playback stuck buffering and not loading"，这属于解码/输出恢复范围。
         val decoderIssue = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
@@ -542,7 +546,8 @@ class PlayerController(context: Context) {
             error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
             error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
-            error.message.orEmpty().contains("MediaCodecAudioRenderer", ignoreCase = true)
+            errorText.contains("MediaCodecAudioRenderer", ignoreCase = true) ||
+            errorText.contains("Playback stuck buffering and not loading", ignoreCase = true)
         if (!decoderIssue) return false
         val current = _state.value.current ?: return false
         val position = _state.value.positionMs.coerceAtLeast(0L)

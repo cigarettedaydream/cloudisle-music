@@ -42,16 +42,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.10
-          name: 云屿音乐 v1.8.10
+          tag_name: v1.8.12
+          name: 云屿音乐 v1.8.12
           draft: false
           overwrite_files: true
           files: app/build/outputs/apk/release/app-release.apk
           body: |
-            正式版 1.8.10。
+            正式版 1.8.12。
 
-            - 高亮行放大效果可调，最低 0% 只高亮不放大
-            - 沉浸式律动改为 5 个频段、多个随机漂移的柔光区域
-            - 封面提取多组主色，分别对应不同频段
-            - 新增扩散范围调节，和律动增益放在同一设置面板
-            - 偏好文件自动备份，损坏时自动恢复
+            - 播放页使用 1080px 高清封面，修复退出沉浸式后封面发糊
+            - 接入网易云 clientlog 播放上报：startplay + play
+            - 接入账号最近播放与听歌记录同步
+            - 修复 192kHz FLAC 缓冲卡死后的自动降级
+            - 增加无网络登录提示、重试连接与取消

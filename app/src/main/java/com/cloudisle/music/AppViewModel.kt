@@ -184,6 +184,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val lyricCache = mutableMapOf<Long, List<LyricLine>>()
     private var commentSongId: Long = 0L
     private var commentJob: Job? = null
+    private var scrobbleSongId: Long = 0L
+    private var scrobbleSourceId: Long = 0L
+    private var scrobbleStarted: Boolean = false
+    private var scrobbleReported: Boolean = false
+    private var scrobbleListenedMs: Long = 0L
+    private var scrobbleLastPositionMs: Long = 0L
+    private var scrobbleThresholdMs: Long = 30_000L
     private var playlistPlayJob: Job? = null
     private var qrJob: Job? = null
     private var captchaJob: Job? = null
@@ -205,6 +212,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _queueNotice.value = "播放列表还没有统计完 (｡•́︿•̀｡) 稍微等一会叭"
         }
         observeCurrentSong()
+        observePlaybackHistory()
         viewModelScope.launch {
             val snapshot = runCatching { container.sessionStore.lastPlayback() }.getOrNull()
             if (snapshot != null && player.state.value.current == null) {
@@ -383,6 +391,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshQr() {
         startQrLogin()
+    }
+
+    fun cancelQrLogin() {
+        qrJob?.cancel()
+        qrJob = null
+        _login.update {
+            it.copy(
+                loading = false,
+                error = null,
+                info = null,
+                qr = QrLoginState(),
+            )
+        }
     }
 
     private fun startQrLogin() {
@@ -1008,6 +1029,75 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _commentsHasMore.value = page.hasMore
             }.also { _commentsLoading.value = false }
         }
+    }
+
+    /**
+     * 网易云客户端会把播放记录通过 clientlog eapi 上报：
+     * 开始播放发 startplay，实际听满阈值后发 play（听歌排行/时长）。
+     * 这里不阻塞 UI，也不影响离线播放；失败时下一次歌曲继续尝试。
+     */
+    private fun observePlaybackHistory() {
+        viewModelScope.launch {
+            player.state.collect { state ->
+                val song = state.current
+                val position = state.positionMs.coerceAtLeast(0L)
+                if (song == null) {
+                    finalizeScrobble()
+                    resetScrobble()
+                    return@collect
+                }
+                if (song.id != scrobbleSongId) {
+                    finalizeScrobble()
+                    resetScrobble()
+                    scrobbleSongId = song.id
+                    scrobbleThresholdMs = minOf(
+                        30_000L,
+                        (song.durationMs / 2L).coerceAtLeast(15_000L),
+                    )
+                }
+                val delta = position - scrobbleLastPositionMs
+                if (state.isPlaying && delta in 1L..2_000L) {
+                    scrobbleListenedMs += delta
+                }
+                scrobbleLastPositionMs = position
+                if (state.isPlaying && !scrobbleStarted &&
+                    container.session.value.cookie.isNotBlank()
+                ) {
+                    scrobbleStarted = true
+                    val id = scrobbleSongId
+                    val source = scrobbleSourceId
+                    launch { runCatching { api.scrobbleStart(id, source) } }
+                }
+                if (scrobbleStarted && !scrobbleReported &&
+                    scrobbleListenedMs >= scrobbleThresholdMs
+                ) {
+                    scrobbleReported = true
+                    val id = scrobbleSongId
+                    val source = scrobbleSourceId
+                    val listened = scrobbleListenedMs
+                    launch { runCatching { api.scrobblePlay(id, source, listened) } }
+                }
+            }
+        }
+    }
+
+    private fun finalizeScrobble() {
+        if (!scrobbleStarted || scrobbleReported || scrobbleSongId <= 0L) return
+        if (scrobbleListenedMs < scrobbleThresholdMs) return
+        scrobbleReported = true
+        val id = scrobbleSongId
+        val source = scrobbleSourceId
+        val listened = scrobbleListenedMs
+        viewModelScope.launch { runCatching { api.scrobblePlay(id, source, listened) } }
+    }
+
+    private fun resetScrobble() {
+        scrobbleSongId = 0L
+        scrobbleSourceId = 0L
+        scrobbleStarted = false
+        scrobbleReported = false
+        scrobbleListenedMs = 0L
+        scrobbleLastPositionMs = 0L
     }
 
     private fun observeCurrentSong() {

@@ -73,6 +73,14 @@ app/build/outputs/apk/release/app-release.apk
 
 ## 更新日志
 
+### 1.8.12
+- 播放页封面使用 1080px 高清封面，修复横屏退出沉浸式后封面发糊
+- 接入网易云 clientlog 播放上报：startplay + 实际播放满阈值后的 play
+- 接入账号最近播放与听歌记录同步（需联网并使用账号 Cookie）
+- 修复 192kHz FLAC 的 Playback stuck buffering 恢复判断，连续失败自动降级
+- 增加无网络登录提示、重试连接与取消登录
+
+
 ### 1.8.10
 - 高亮行放大效果可调，最低 0% 只高亮不放大
 - 沉浸式律动改为 5 个频段、多个随机漂移的柔光区域

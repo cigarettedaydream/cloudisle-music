@@ -1,6 +1,10 @@
 package com.cloudisle.music.ui.screens
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.util.Base64
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,11 +57,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +71,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -111,9 +119,16 @@ private val fieldColors @Composable get() = OutlinedTextFieldDefaults.colors(
 @Composable
 fun LoginScreen(vm: AppViewModel) {
     val state by vm.login.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) {
-        if (state.qr.status == QrStatus.IDLE) {
-            vm.switchLoginMode(LoginMode.QR)
+    val context = LocalContext.current
+    val networkOnline = rememberNetworkOnline(context)
+    var offlineCanceled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(networkOnline) {
+        if (networkOnline) {
+            if (!offlineCanceled && (state.qr.status == QrStatus.IDLE || state.qr.status == QrStatus.ERROR)) {
+                vm.switchLoginMode(LoginMode.QR)
+            }
+        } else {
+            vm.cancelQrLogin()
         }
     }
     BoxWithConstraints(
@@ -143,6 +158,16 @@ fun LoginScreen(vm: AppViewModel) {
                         .width(460.dp)
                         .fillMaxHeight(0.92f),
                     scrollable = true,
+                    networkOnline = networkOnline,
+                    offlineCanceled = offlineCanceled,
+                    onRetryNetwork = {
+                        offlineCanceled = false
+                        if (networkOnline) vm.refreshQr() else vm.cancelQrLogin()
+                    },
+                    onCancelOffline = {
+                        offlineCanceled = true
+                        vm.cancelQrLogin()
+                    },
                 )
             }
         } else {
@@ -159,6 +184,16 @@ fun LoginScreen(vm: AppViewModel) {
                     vm = vm,
                     modifier = Modifier.fillMaxWidth(),
                     scrollable = false,
+                    networkOnline = networkOnline,
+                    offlineCanceled = offlineCanceled,
+                    onRetryNetwork = {
+                        offlineCanceled = false
+                        if (networkOnline) vm.refreshQr() else vm.cancelQrLogin()
+                    },
+                    onCancelOffline = {
+                        offlineCanceled = true
+                        vm.cancelQrLogin()
+                    },
                 )
                 Spacer(Modifier.height(22.dp))
                 Text(
@@ -302,6 +337,10 @@ private fun LoginCard(
     vm: AppViewModel,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
+    networkOnline: Boolean = true,
+    offlineCanceled: Boolean = false,
+    onRetryNetwork: () -> Unit = {},
+    onCancelOffline: () -> Unit = {},
 ) {
     GlassPanel(modifier = modifier) {
         Column(
@@ -351,7 +390,14 @@ private fun LoginCard(
             }
 
             Spacer(Modifier.height(18.dp))
-            QrLogin(state, vm)
+            QrLogin(
+                state = state,
+                vm = vm,
+                networkOnline = networkOnline,
+                offlineCanceled = offlineCanceled,
+                onRetryNetwork = onRetryNetwork,
+                onCancelOffline = onCancelOffline,
+            )
 
             if (state.error != null) {
                 Spacer(Modifier.height(14.dp))
@@ -476,12 +522,27 @@ private fun CaptchaLogin(state: LoginUiState, vm: AppViewModel) {
 }
 
 @Composable
-private fun QrLogin(state: LoginUiState, vm: AppViewModel) {
+private fun QrLogin(
+    state: LoginUiState,
+    vm: AppViewModel,
+    networkOnline: Boolean = true,
+    offlineCanceled: Boolean = false,
+    onRetryNetwork: () -> Unit = {},
+    onCancelOffline: () -> Unit = {},
+) {
     val qr = state.qr
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (!networkOnline) {
+            OfflineLoginPanel(
+                canceled = offlineCanceled,
+                onRetry = onRetryNetwork,
+                onCancel = onCancelOffline,
+            )
+            return@Column
+        }
         Box(
             modifier = Modifier
                 .size(210.dp)
@@ -553,6 +614,93 @@ private fun QrLogin(state: LoginUiState, vm: AppViewModel) {
             color = Mist.copy(alpha = 0.7f),
         )
     }
+}
+
+@Composable
+private fun OfflineLoginPanel(
+    canceled: Boolean,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(210.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.White.copy(alpha = 0.94f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    imageVector = Icons.Rounded.WifiOff,
+                    contentDescription = null,
+                    tint = Ink.copy(alpha = 0.52f),
+                    modifier = Modifier.size(46.dp),
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = if (canceled) "已取消登录" else "网络未连接",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Ink,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = if (canceled) "检查网络后可以重新连接并生成登录二维码" else "请检查 Wi-Fi 或移动网络，连接后再试",
+            style = MaterialTheme.typography.bodySmall,
+            color = Mist,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onRetry) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("重试连接")
+            }
+            if (!canceled) {
+                Spacer(Modifier.width(16.dp))
+                TextButton(onClick = onCancel) {
+                    Text("取消")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberNetworkOnline(context: Context): Boolean {
+    var online by remember { mutableStateOf(isNetworkOnline(context)) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                online = isNetworkOnline(context)
+            }
+            override fun onLost(network: Network) {
+                online = isNetworkOnline(context)
+            }
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                online = isNetworkOnline(context)
+            }
+        }
+        runCatching { manager?.registerDefaultNetworkCallback(callback) }
+        onDispose { runCatching { manager?.unregisterNetworkCallback(callback) } }
+    }
+    return online
+}
+
+private fun isNetworkOnline(context: Context): Boolean {
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
 @Composable
