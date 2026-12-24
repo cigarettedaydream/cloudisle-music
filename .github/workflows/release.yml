@@ -42,16 +42,14 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.12
-          name: 云屿音乐 v1.8.12
+          tag_name: v1.8.13
+          name: 云屿音乐 v1.8.13
           draft: false
           overwrite_files: true
           files: app/build/outputs/apk/release/app-release.apk
           body: |
-            正式版 1.8.12。
+            正式版 1.8.13。
 
-            - 播放页使用 1080px 高清封面，修复退出沉浸式后封面发糊
-            - 接入网易云 clientlog 播放上报：startplay + play
-            - 接入账号最近播放与听歌记录同步
-            - 修复 192kHz FLAC 缓冲卡死后的自动降级
-            - 增加无网络登录提示、重试连接与取消
+            - 新增 GitHub Releases 自动检查更新
+            - 发现新版本弹出更新说明，可直接打开发布页/APK 下载
+            - 设置页新增手动「检查更新」和「启动自动检查更新」开关

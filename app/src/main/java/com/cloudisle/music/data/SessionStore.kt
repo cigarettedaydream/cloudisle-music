@@ -58,6 +58,7 @@ data class StoredSession(
     val immersiveDelayCustomized: Boolean = false,
     val autoPlayOnLaunch: Boolean = false,
     val autoOpenPlayerOnLaunch: Boolean = false,
+    val autoCheckUpdates: Boolean = true,
     val pulseGain: Float = 1f,
     val pulseDiffusion: Float = 1f,
     val repeatMode: Int = 2,
@@ -150,6 +151,7 @@ class SessionStore(private val context: Context) {
         val immersiveDelayCustomized = booleanPreferencesKey("immersive_delay_customized")
         val autoPlayOnLaunch = booleanPreferencesKey("auto_play_on_launch")
         val autoOpenPlayerOnLaunch = booleanPreferencesKey("auto_open_player_on_launch")
+        val autoCheckUpdates = booleanPreferencesKey("auto_check_updates")
         val pulseGain = floatPreferencesKey("pulse_gain")
         val pulseDiffusion = floatPreferencesKey("pulse_diffusion")
         val repeatMode = intPreferencesKey("repeat_mode")
@@ -180,6 +182,7 @@ class SessionStore(private val context: Context) {
             immersiveDelayCustomized = prefs[Keys.immersiveDelayCustomized] ?: false,
             autoPlayOnLaunch = prefs[Keys.autoPlayOnLaunch] ?: false,
             autoOpenPlayerOnLaunch = prefs[Keys.autoOpenPlayerOnLaunch] ?: false,
+            autoCheckUpdates = prefs[Keys.autoCheckUpdates] ?: true,
             pulseGain = (prefs[Keys.pulseGain] ?: 1f).coerceIn(0f, 2.5f),
             pulseDiffusion = (prefs[Keys.pulseDiffusion] ?: 1f).coerceIn(0.4f, 2.0f),
             repeatMode = (prefs[Keys.repeatMode] ?: 2).coerceIn(0, 2),
@@ -275,6 +278,10 @@ class SessionStore(private val context: Context) {
 
     suspend fun saveAutoOpenPlayerOnLaunch(enabled: Boolean) {
         context.dataStore.edit { it[Keys.autoOpenPlayerOnLaunch] = enabled }
+    }
+
+    suspend fun saveAutoCheckUpdates(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.autoCheckUpdates] = enabled }
     }
 
     suspend fun savePulseGain(gain: Float) {

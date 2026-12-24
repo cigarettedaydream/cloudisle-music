@@ -15,6 +15,8 @@ import com.cloudisle.music.data.Profile
 import com.cloudisle.music.data.QrLoginState
 import com.cloudisle.music.data.QrStatus
 import com.cloudisle.music.data.Quality
+import com.cloudisle.music.data.UpdateChecker
+import com.cloudisle.music.data.UpdateInfo
 import com.cloudisle.music.data.SearchResults
 import com.cloudisle.music.data.Song
 import com.cloudisle.music.data.StoredSession
@@ -213,6 +215,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         observeCurrentSong()
         observePlaybackHistory()
+        viewModelScope.launch {
+            delay(2_500)
+            if (container.session.value.autoCheckUpdates) checkForUpdates(silent = true)
+        }
         viewModelScope.launch {
             val snapshot = runCatching { container.sessionStore.lastPlayback() }.getOrNull()
             if (snapshot != null && player.state.value.current == null) {
@@ -811,6 +817,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.autoOpenPlayerOnLaunch }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val autoCheckUpdates: StateFlow<Boolean> = container.session
+        .map { it.autoCheckUpdates }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    private val _updateInfo = MutableStateFlow<UpdateInfo?>(null)
+    val updateInfo: StateFlow<UpdateInfo?> = _updateInfo.asStateFlow()
+    private val _updateChecking = MutableStateFlow(false)
+    val updateChecking: StateFlow<Boolean> = _updateChecking.asStateFlow()
+    private val _updateMessage = MutableStateFlow("")
+    val updateMessage: StateFlow<String> = _updateMessage.asStateFlow()
+
     val pulseGain: StateFlow<Float> = container.session
         .map { it.pulseGain }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 1f)
@@ -857,6 +874,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoOpenPlayerOnLaunch(enabled: Boolean) {
         viewModelScope.launch { container.sessionStore.saveAutoOpenPlayerOnLaunch(enabled) }
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        viewModelScope.launch { container.sessionStore.saveAutoCheckUpdates(enabled) }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_updateChecking.value) return
+        viewModelScope.launch {
+            _updateChecking.value = true
+            if (!silent) _updateMessage.value = "正在检查更新…"
+            runCatching { UpdateChecker.check(BuildConfig.VERSION_NAME) }
+                .onSuccess { info ->
+                    _updateInfo.value = info
+                    _updateMessage.value = if (info != null) "发现新版本 v${info.version}" else "已是最新版本 v${BuildConfig.VERSION_NAME}"
+                }
+                .onFailure {
+                    if (!silent) _updateMessage.value = "检查更新失败，请检查网络后重试"
+                }
+            _updateChecking.value = false
+        }
+    }
+
+    fun dismissUpdate() {
+        _updateInfo.value = null
     }
 
     fun setPulseGain(gain: Float) {

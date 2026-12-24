@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -26,10 +29,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,11 +43,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cloudisle.music.data.UpdateInfo
 import com.cloudisle.music.ui.screens.LoginScreen
 import com.cloudisle.music.ui.PlayerWindowState
 import com.cloudisle.music.ui.screens.MainScreen
@@ -71,6 +78,8 @@ class MainActivity : ComponentActivity() {
 private fun CloudIsleRoot(vm: AppViewModel) {
     val auth by vm.auth.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val updateInfo by vm.updateInfo.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -115,6 +124,57 @@ private fun CloudIsleRoot(vm: AppViewModel) {
             else -> MainScreen(vm)
         }
     }
+
+    updateInfo?.let { info ->
+        UpdateDialog(
+            info = info,
+            onDownload = {
+                uriHandler.openUri(info.downloadUrl ?: info.releaseUrl)
+                vm.dismissUpdate()
+            },
+            onDismiss = vm::dismissUpdate,
+        )
+    }
+}
+
+@Composable
+private fun UpdateDialog(
+    info: UpdateInfo,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "发现新版本 v${info.version}",
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                Text(info.notes)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "更新源：GitHub Releases",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Mist,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDownload) {
+                Text(if (info.downloadUrl != null) "下载更新" else "打开下载页")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("稍后") }
+        },
+    )
 }
 
 @Composable

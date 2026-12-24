@@ -88,6 +88,9 @@ fun MainScreen(vm: AppViewModel) {
     val queueImport by vm.queueImport.collectAsStateWithLifecycle()
     val autoPlayOnLaunch by vm.autoPlayOnLaunch.collectAsStateWithLifecycle()
     val autoOpenPlayerOnLaunch by vm.autoOpenPlayerOnLaunch.collectAsStateWithLifecycle()
+    val autoCheckUpdates by vm.autoCheckUpdates.collectAsStateWithLifecycle()
+    val updateStatus by vm.updateMessage.collectAsStateWithLifecycle()
+    val updateChecking by vm.updateChecking.collectAsStateWithLifecycle()
     val pulseGain by vm.pulseGain.collectAsStateWithLifecycle()
     val pulseDiffusion by vm.pulseDiffusion.collectAsStateWithLifecycle()
     val cacheSizeBytes by vm.cacheSizeBytes.collectAsStateWithLifecycle()
@@ -330,6 +333,9 @@ fun MainScreen(vm: AppViewModel) {
             prefetchCount = prefetchCount,
             autoPlayOnLaunch = autoPlayOnLaunch,
             autoOpenPlayerOnLaunch = autoOpenPlayerOnLaunch,
+            autoCheckUpdates = autoCheckUpdates,
+            updateStatus = updateStatus,
+            updateChecking = updateChecking,
             cacheSizeBytes = cacheSizeBytes,
             cacheLimitGb = cacheLimitGb,
             cacheTasks = cacheTasks,
@@ -342,6 +348,8 @@ fun MainScreen(vm: AppViewModel) {
             onPrefetchCountChange = vm::setPrefetchCount,
             onAutoPlayOnLaunchChange = vm::setAutoPlayOnLaunch,
             onAutoOpenPlayerOnLaunchChange = vm::setAutoOpenPlayerOnLaunch,
+            onAutoCheckUpdatesChange = vm::setAutoCheckUpdates,
+            onCheckUpdate = { vm.checkForUpdates() },
             onClearCache = vm::clearSongCache,
             onCacheLimitChange = vm::setCacheLimitGb,
             onLogout = {

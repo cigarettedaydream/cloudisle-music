@@ -255,6 +255,9 @@ fun SettingsSheet(
     prefetchCount: Int,
     autoPlayOnLaunch: Boolean,
     autoOpenPlayerOnLaunch: Boolean,
+    autoCheckUpdates: Boolean,
+    updateStatus: String,
+    updateChecking: Boolean,
     cacheSizeBytes: Long,
     cacheLimitGb: Int,
     cacheTasks: List<com.cloudisle.music.playback.CacheTaskStatus>,
@@ -264,6 +267,8 @@ fun SettingsSheet(
     onPrefetchCountChange: (Int) -> Unit,
     onAutoPlayOnLaunchChange: (Boolean) -> Unit,
     onAutoOpenPlayerOnLaunchChange: (Boolean) -> Unit,
+    onAutoCheckUpdatesChange: (Boolean) -> Unit,
+    onCheckUpdate: () -> Unit,
     onClearCache: () -> Unit,
     onCacheLimitChange: (Int) -> Unit,
     onLogout: () -> Unit,
@@ -329,6 +334,13 @@ fun SettingsSheet(
             )
             Spacer(Modifier.height(8.dp))
             SettingRow(
+                icon = Icons.Rounded.Download,
+                title = "检查更新",
+                value = if (updateChecking) "正在检查更新…" else updateStatus.ifBlank { "更新源：GitHub Releases" },
+                onClick = if (updateChecking) null else onCheckUpdate,
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingRow(
                 icon = Icons.Rounded.GraphicEq,
                 title = "默认音质",
                 value = Quality.label(quality),
@@ -388,6 +400,34 @@ fun SettingsSheet(
                 Switch(
                     checked = autoOpenPlayerOnLaunch,
                     onCheckedChange = onAutoOpenPlayerOnLaunchChange,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.035f))
+                    .border(1.dp, Line.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "启动自动检查更新",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Snow,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "从 GitHub Releases 检查新版本，只读公开接口",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Mist,
+                    )
+                }
+                Switch(
+                    checked = autoCheckUpdates,
+                    onCheckedChange = onAutoCheckUpdatesChange,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -484,7 +524,7 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "云屿音乐 1.8.12 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
+                text = "云屿音乐 1.8.13 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
                 style = MaterialTheme.typography.labelSmall,
                 color = Mist.copy(alpha = 0.62f),
                 lineHeight = 17.sp,

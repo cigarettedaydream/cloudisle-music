@@ -73,6 +73,12 @@ app/build/outputs/apk/release/app-release.apk
 
 ## 更新日志
 
+### 1.8.13
+- 新增 GitHub Releases 自动检查更新
+- 发现新版本弹出更新说明，可直接打开发布页/APK 下载
+- 设置页新增手动「检查更新」和「启动自动检查更新」开关
+
+
 ### 1.8.12
 - 播放页封面使用 1080px 高清封面，修复横屏退出沉浸式后封面发糊
 - 接入网易云 clientlog 播放上报：startplay + 实际播放满阈值后的 play
