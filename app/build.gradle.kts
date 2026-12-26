@@ -10,11 +10,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.cloudisle.music"
+        applicationId = "com.netease.cloudmusic.iot"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "1.8.13"
+        versionCode = 68
+        versionName = "1.8.23"
         vectorDrawables { useSupportLibrary = true }
     }
 

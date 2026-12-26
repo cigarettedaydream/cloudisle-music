@@ -37,12 +37,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,6 +85,9 @@ private fun CloudIsleRoot(vm: AppViewModel) {
     val context = LocalContext.current
     val updateInfo by vm.updateInfo.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    var viewportWidth by remember { mutableIntStateOf(0) }
+    val displayWidth = LocalView.current.display?.mode?.physicalWidth ?: viewportWidth
+    val isSplitWindow = viewportWidth > 0 && viewportWidth < displayWidth
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -111,10 +119,13 @@ private fun CloudIsleRoot(vm: AppViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(Ink)
+            .onSizeChanged { viewportWidth = it.width }
             .then(
                 if (immersive) Modifier
                 else Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)
+                    WindowInsets.safeDrawing.only(
+                        if (isSplitWindow) WindowInsetsSides.Bottom else WindowInsetsSides.Vertical
+                    )
                 )
             ),
     ) {

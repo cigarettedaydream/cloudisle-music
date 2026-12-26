@@ -85,12 +85,14 @@ fun SlimSeekBar(
             val raw = if (dragging) dragValue else positionMs.toFloat()
             val progress = raw.coerceIn(0f, max) / max
             val cached = cacheProgress.coerceIn(0f, 1f)
-            if (cached > 0f) {
+            if (cached > progress) {
+                // 只画在当前进度到缓存进度之间，并且与主轨道同高。
+                // 不能再画 6dp 高的底层轨道，否则灰色封面主色会露出一圈“黑边”。
                 drawRoundRect(
                     color = activeColor.copy(alpha = 0.34f),
-                    topLeft = Offset(0f, cy - 3.dp.toPx()),
-                    size = Size(size.width * cached, 6.dp.toPx()),
-                    cornerRadius = CornerRadius(3.dp.toPx()),
+                    topLeft = Offset(size.width * progress, cy - trackHeight / 2f),
+                    size = Size(size.width * (cached - progress), trackHeight),
+                    cornerRadius = CornerRadius(trackHeight / 2f),
                 )
             }
             drawRoundRect(

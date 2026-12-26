@@ -113,7 +113,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as CloudIsleApp).container
     private val api: NcmApi = container.api
 
-    val player = PlayerController(application)
+    val player = container.player
     val playerState: StateFlow<PlayerUiState> = player.state
     val queue: StateFlow<List<Song>> = player.queueFlow
     private val _queueImport = MutableStateFlow(QueueImportState())

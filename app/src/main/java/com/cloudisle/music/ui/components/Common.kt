@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,11 +41,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.cloudisle.music.data.Quality
 import com.cloudisle.music.ui.theme.Amber
 import com.cloudisle.music.ui.theme.Ink
@@ -62,7 +65,19 @@ fun CoverImage(
     modifier: Modifier = Modifier,
     corner: Dp = 18.dp,
     contentDescription: String? = null,
+    requestSize: Int? = null,
 ) {
+    val context = LocalContext.current
+    val model = remember(url, requestSize, context) {
+        if (requestSize == null) {
+            url
+        } else {
+            ImageRequest.Builder(context)
+                .data(url)
+                .size(requestSize)
+                .build()
+        }
+    }
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(corner))
@@ -81,7 +96,7 @@ fun CoverImage(
         )
         if (url.isNotBlank()) {
             AsyncImage(
-                model = url,
+                model = model,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

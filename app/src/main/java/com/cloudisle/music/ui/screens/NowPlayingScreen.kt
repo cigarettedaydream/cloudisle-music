@@ -122,6 +122,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
@@ -160,6 +161,7 @@ import com.cloudisle.music.data.Song
 import com.cloudisle.music.data.formatCount
 import com.cloudisle.music.data.formatDuration
 import com.cloudisle.music.playback.AudioPulse
+import com.cloudisle.music.playback.BydLightController
 import com.cloudisle.music.playback.PlayerUiState
 import com.cloudisle.music.ui.PlayerWindowState
 import com.cloudisle.music.ui.components.CoverImage
@@ -268,6 +270,9 @@ fun NowPlayingScreen(
     val coverPalette = rememberCoverPalette(song.coverUrl)
     val rawAccent = coverPalette.firstOrNull() ?: Sky
     val accent by animateColorAsState(rawAccent, tween(900), label = "cover-accent")
+    LaunchedEffect(accent) {
+        BydLightController.setAccentColor(accent.toArgb())
+    }
     DisposableEffect(immersive, activity) {
         view.keepScreenOn = immersive
         val window = activity?.window
@@ -748,6 +753,7 @@ private fun AdaptivePlayer(
                 modifier = Modifier.fillMaxSize(),
                 corner = if (immersive) 12.dp else 30.dp,
                 contentDescription = song.name,
+                requestSize = 1080,
             )
             if (!immersive && !landscape) {
                 Box(

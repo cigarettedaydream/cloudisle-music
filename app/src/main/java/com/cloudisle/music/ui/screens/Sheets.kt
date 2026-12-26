@@ -30,7 +30,9 @@ import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -41,11 +43,18 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cloudisle.music.playback.BydLightController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -280,6 +289,11 @@ fun SettingsSheet(
             onRefreshCacheTasks()
         }
     }
+    val context = LocalContext.current
+    val lightStatus by BydLightController.status.collectAsStateWithLifecycle()
+    val lightEnabled by BydLightController.enabled.collectAsStateWithLifecycle()
+    val lightMode by BydLightController.mode.collectAsStateWithLifecycle()
+    var showAdbDialog by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -331,6 +345,13 @@ fun SettingsSheet(
                 title = "连接方式",
                 value = "App 内置加密 · 直连网易云，无需本地服务",
                 onClick = null,
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingRow(
+                icon = Icons.Rounded.Wifi,
+                title = "ADB 氛围灯",
+                value = if (lightMode == 0) "车机原生律动（不依赖 ADB）" else if (lightEnabled) "$lightStatus · ${BydLightController.color()} 号色" else "ADB 亮度律动 · 未开启 · 点击设置",
+                onClick = { showAdbDialog = true },
             )
             Spacer(Modifier.height(8.dp))
             SettingRow(
@@ -524,7 +545,7 @@ fun SettingsSheet(
 
             Spacer(Modifier.height(18.dp))
             Text(
-                text = "云屿音乐 1.8.13 · 非官方客户端\n加密逻辑基于社区逆向成果，仅限个人学习与自用。请尊重版权，不要用于传播或商业用途。",
+                text = "云屿音乐 1.8.23 · 非官方客户端，与网易云音乐、比亚迪无关联。\n加密逻辑基于社区逆向成果，仅限个人学习与自用。ADB 氛围灯模式需授权本机 ADB，请驻车时配置，使用风险自负。请尊重版权，不要传播或商业使用。",
                 style = MaterialTheme.typography.labelSmall,
                 color = Mist.copy(alpha = 0.62f),
                 lineHeight = 17.sp,
@@ -532,6 +553,95 @@ fun SettingsSheet(
             Spacer(Modifier.height(18.dp))
         }
     }
+    if (showAdbDialog) {
+        AdbLightDialog(onDismiss = { showAdbDialog = false })
+    }
+}
+
+@Composable
+private fun AdbLightDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val status by BydLightController.status.collectAsStateWithLifecycle()
+    val enabled by BydLightController.enabled.collectAsStateWithLifecycle()
+    val currentMode by BydLightController.mode.collectAsStateWithLifecycle()
+    var selectedMode by remember { mutableIntStateOf(currentMode) }
+    var host by remember { mutableStateOf(BydLightController.host()) }
+    var portText by remember { mutableStateOf(BydLightController.port().toString()) }
+    var color by remember { mutableIntStateOf(BydLightController.color()) }
+    var followLyrics by remember { mutableStateOf(BydLightController.followLyrics()) }
+    val applyConfig = {
+        BydLightController.setConfig(
+            context, host, portText.toIntOrNull() ?: 5555, color,
+        )
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface2,
+        title = { Text("ADB 氛围灯", color = Snow) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "通过车机本机 ADB 调试端口控制氛围灯；首次连接需要在车机上允许 USB 调试。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Mist,
+                )
+                Text("状态：$status", style = MaterialTheme.typography.labelMedium, color = Sky)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SoftChip(text = "车机自带", selected = selectedMode == 0, onClick = { selectedMode = 0 })
+                    SoftChip(text = "ADB 亮度", selected = selectedMode == 1, onClick = { selectedMode = 1 })
+                }
+                if (selectedMode == 0) {
+                    Text(
+                        "无需 ADB。请在车机 设置 → 灯光 → 氛围灯 中开启“音乐律动”；系统会按音乐自动变化亮度与颜色。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Mist,
+                    )
+                } else {
+                    OutlinedTextField(
+                    value = host, onValueChange = { host = it }, singleLine = true,
+                    label = { Text("ADB 主机") },
+                )
+                OutlinedTextField(
+                    value = portText,
+                    onValueChange = { portText = it.filter { c -> c.isDigit() }.take(5) },
+                    singleLine = true,
+                    label = { Text("端口") },
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("颜色跟随歌词", color = Snow, modifier = Modifier.weight(1f))
+                    Switch(checked = followLyrics, onCheckedChange = { followLyrics = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (followLyrics) "手动颜色（当前跟随歌词）" else "灯光颜色", color = Snow, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { color = if (color <= 1) 127 else color - 1 }) { Text("−") }
+                    Text("$color 号", color = Sky, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { color = if (color >= 127) 1 else color + 1 }) { Text("+") }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (selectedMode == 0) {
+                    BydLightController.setMode(context, 0)
+                    onDismiss()
+                } else {
+                    BydLightController.setMode(context, 1)
+                    applyConfig()
+                    BydLightController.setFollowLyrics(context, followLyrics)
+                    BydLightController.setEnabled(context, true)
+                    if (enabled) BydLightController.reconnect(context)
+                    onDismiss()
+                }
+            }) { Text(if (selectedMode == 0) "使用车机自带" else if (enabled) "保存并重连" else "保存并开启") }
+        },
+        dismissButton = {
+            Row {
+                if (enabled && selectedMode == 1) TextButton(onClick = { BydLightController.setEnabled(context, false); onDismiss() }) { Text("关闭 ADB 灯光") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        },
+    )
 }
 
 @Composable

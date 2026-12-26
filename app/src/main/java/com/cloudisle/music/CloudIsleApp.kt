@@ -3,6 +3,7 @@ package com.cloudisle.music
 import android.app.Application
 import android.content.Context
 import com.cloudisle.music.data.NcmApi
+import com.cloudisle.music.playback.PlayerController
 import com.cloudisle.music.data.PlaybackQualityInfo
 import com.cloudisle.music.data.Quality
 import com.cloudisle.music.data.SessionStore
@@ -20,6 +21,9 @@ class AppContainer(context: Context) {
     val appContext: Context = context.applicationContext
     val sessionStore = SessionStore(appContext)
     val api = NcmApi(appContext)
+
+    /** 所有 Activity/ViewModel 共用同一个播放队列，不能各建一份 PlayerController。 */
+    val player: PlayerController by lazy { PlayerController(appContext) }
     val mediaCache = com.cloudisle.music.playback.MediaCache(appContext)
     val offlineAssets = com.cloudisle.music.data.OfflineAssets(appContext)
 
@@ -125,6 +129,7 @@ class CloudIsleApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         AppGraph.set(container)
+        com.cloudisle.music.playback.BydLightController.init(this)
     }
 }
 

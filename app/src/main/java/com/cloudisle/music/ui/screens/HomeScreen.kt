@@ -76,6 +76,7 @@ fun HomeScreen(
     onArtistClick: (List<ArtistRef>) -> Unit,
     onAddToQueue: (Song) -> Unit,
     onRetry: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     if (home.loading && home.dailySongs.isEmpty() && home.playlists.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -127,7 +128,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                         }
-                        ProfileAvatar(profile)
+                        ProfileAvatar(profile, onOpenSettings)
                     }
                 },
             )
@@ -345,13 +346,14 @@ private fun DailyHero(
 }
 
 @Composable
-private fun ProfileAvatar(profile: Profile?) {
+private fun ProfileAvatar(profile: Profile?, onClick: () -> Unit) {
     if (profile == null || profile.avatarUrl.isBlank()) {
         Box(
             Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(Surface2),
+                .background(Surface2)
+                .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -364,7 +366,10 @@ private fun ProfileAvatar(profile: Profile?) {
     } else {
         CoverImage(
             url = profile.avatarUrl,
-            modifier = Modifier.size(42.dp),
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onClick),
             corner = 21.dp,
             contentDescription = profile.nickname,
         )

@@ -19,9 +19,15 @@
         android:theme="@style/Theme.CloudIsle"
         android:usesCleartextTraffic="true">
 
+        <meta-data
+            android:name="BYD_SUPPORT_SPLIT_ACTIVITY"
+            android:value="1" />
+
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:theme="@style/Theme.CloudIsle">
             <intent-filter>

@@ -388,6 +388,7 @@ private fun DestinationContent(
                 onArtistClick = vm::openArtistFromSong,
                 onAddToQueue = vm::addToQueue,
                 onRetry = vm::loadHome,
+                onOpenSettings = vm::openSettings,
             )
 
             is Destination.Search -> SearchScreen(
